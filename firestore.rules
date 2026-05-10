@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * MyCode City - Firestore Security Rules
+     *
+     * CORE PHILOSOPHY:
+     * Strict user-ownership for personal data, public read for community resources.
+     * Enhanced with protection against point/badge manipulation.
+     */
+
+    // --- GLOBAL HELPER FUNCTIONS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      
+      // Update Protection: Users can update profile info but NOT points or badges directly.
+      // These must be updated via secure server-side logic (API Routes).
+      allow update: if isExistingOwner(userId) 
+                    && request.resource.data.id == resource.data.id
+                    && request.resource.data.points == resource.data.points
+                    && request.resource.data.badges == resource.data.badges;
+      
+      allow delete: if false;
+
+      match /settings/theme {
+        allow get: if isOwner(userId);
+        allow list: if false; 
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+        allow delete: if isExistingOwner(userId);
+      }
+
+      match /appointments/{appointmentId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+
+    match /library_desks/{libraryDeskId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /parking_lots/{parkingLotId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+  }
+}
